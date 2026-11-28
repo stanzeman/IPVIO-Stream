@@ -54,11 +54,13 @@ Format used by `behaviour-check.sh`: one line `- Marker: \`text\` in \`path\`` p
 - Marker: `noHitsBtn` in `app/src/main/java/com/ipvio/stream/SearchScreen.kt`
 - Test steps: Search "xyzabc"-type word with hits only in another category; select the empty category; Down; OK.
 
-### B-006 Home: "Top rated" shows each TMDB title once
+### B-006 Home: "Popular & new" shows each TMDB title once
 
-- Expected: the same film from several provider entries appears once, with its best-rated copy (T-073).
-- Marker: `TopRatedLogic.distinctByKey` in `app/src/main/java/com/ipvio/stream/HomeScreen.kt`
-- Test steps: Home, "Top rated" row: no title twice (e.g. The Godfather).
+- Expected: the same film from several provider entries appears once, with its best-ranked copy (upstream T-073 for
+  "Top rated"; this build has no "Top rated" row, so T-083 applies it to "Popular & new" on Home, Movies, Series and Kids).
+- Marker: `TopRatedLogic.distinctByKey` in `app/src/main/java/com/ipvio/stream/HomeListsLogic.kt`
+- Marker: `::tmdbKeyOf` in `app/src/main/java/com/ipvio/stream/HomeScreen.kt`
+- Test steps: Home, "Popular & new · Movies" row and its "Show all": no title twice (a film the playlist lists twice). Not device tested.
 
 ### B-007 Lists: the focused row stays in the middle of the screen
 
@@ -86,7 +88,7 @@ Format used by `behaviour-check.sh`: one line `- Marker: \`text\` in \`path\`` p
   category grid and in "Top rated". The provider's TMDB id is used when it is sent; the metadata cache is the fallback.
   Titles without any id stay as they are. Series are not covered yet (see T-076).
 - Marker: `TopRatedLogic.collapse(l, { it.tmdb }` in `app/src/main/java/com/ipvio/stream/CategoriesScreen.kt`
-- Marker: `TopRatedLogic.keyOf(t.first.tmdb` in `app/src/main/java/com/ipvio/stream/HomeScreen.kt`
+- Marker: `TopRatedLogic.keyOf(i.tmdb` in `app/src/main/java/com/ipvio/stream/HomeScreen.kt`
 - Marker: `(f["tmdb"] ?: f["tmdb_id"])` in `app/src/main/java/com/ipvio/stream/XtreamLogic.kt`
 - Marker: `const val VERSION = 7` in `app/src/main/java/com/ipvio/stream/PlaylistCacheIO.kt`
 - Test steps: reload the Xtream playlist once (the cache is rewritten in version 7). A category with a film in German and English

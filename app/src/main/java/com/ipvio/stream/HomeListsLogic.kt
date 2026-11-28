@@ -32,16 +32,18 @@ object HomeListsLogic {
     /**
      * "Popular & new": titles of the last [RECENT_YEARS] years by weighted rating times popularity; filled up with older
      * titles (same order) when fewer than [MIN_SIZE] are new. Titles without a score are left out.
+     * T-083: one entry per [key] (TMDB title, see [TopRatedLogic.keyOf]), the best-ranked copy stays; a null key keeps the entry.
      */
-    fun <T> popularNew(items: List<T>, info: (T) -> Info?, nowYear: Int): List<T> {
+    fun <T> popularNew(items: List<T>, info: (T) -> Info?, nowYear: Int, key: (T) -> String? = { null }): List<T> {
         val rated = items.mapNotNull { i -> info(i)?.takeIf { it.score != null }?.let { i to it } }
         if (rated.isEmpty()) return emptyList()
         val c = rated.sumOf { it.second.score!! } / rated.size
         fun value(x: Info) = weighted(x.score!!, x.votes, c) * popularity(x.votes)
         val (recent, older) = rated.partition { (yearOf(it.second.newest) ?: 0) >= nowYear - RECENT_YEARS }
-        val r = recent.sortedByDescending { value(it.second) }.map { it.first }
+        val r = TopRatedLogic.distinctByKey(recent.sortedByDescending { value(it.second) }.map { it.first }, key)
         if (r.size >= MIN_SIZE) return r
-        return r + older.sortedByDescending { value(it.second) }.map { it.first }.take(MIN_SIZE * 4)
+        val o = older.sortedByDescending { value(it.second) }.map { it.first }
+        return TopRatedLogic.distinctByKey(r + o, key).take(r.size + MIN_SIZE * 4)
     }
 
     /**

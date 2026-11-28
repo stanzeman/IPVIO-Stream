@@ -181,7 +181,7 @@ private fun buildKids(
         val tr = if (tv) TrendLogic.rank(l, trend, true, Trending::keyOf, { MatchLogic.searchTitle(it.title) }, boostOf, 20) { MatchLogic.seasonOf(it.title) }
             else TrendLogic.rank(l, trend, false, Trending::keyOf, { MatchLogic.searchTitle(it.title) }, boostOf, 20)
         val newest = RecentSortLogic.newestN(l, 20) { it.added }
-        return KidsLogic.top(tr, HomeListsLogic.popularNew(l, info, nowYear), newest, { it.id }, 20)
+        return KidsLogic.top(tr, HomeListsLogic.popularNew(l, info, nowYear, ::tmdbKeyOf), newest, { it.id }, 20)
     }
     val all = cm + cs + am + asr
     return KidsLists(
@@ -189,6 +189,9 @@ private fun buildKids(
         RecentSortLogic.newestN(all, 40) { it.added }, all.mapTo(HashSet(all.size)) { it.id }, pending
     )
 }
+
+/** T-083: TMDB key of a title for "Popular & new" (provider id first, cached id as fallback), null = unknown. */
+private fun tmdbKeyOf(i: Item): String? = TopRatedLogic.keyOf(i.tmdb, MetaRepo.cached(i)?.tmdbId ?: 0, i.kind == Kind.SERIES)
 
 /** What the tab lists need of a title (T-065, T-066); without metadata only the playlist year is known. */
 private fun listInfo(i: Item): HomeListsLogic.Info {
@@ -239,7 +242,7 @@ private fun buildHome(all: List<Item>, ipvioWanted: Boolean, trend: TrendLogic.B
     return HomeData(
         live, movies, series, providerGroups(live), movieP, seriesP,
         if (ipvio) ipvioGroups(rm) else rowMP, if (ipvio) ipvioGroups(rs) else rowSP,
-        HomeListsLogic.popularNew(rm, info, nowYear), HomeListsLogic.popularNew(rs, info, nowYear),
+        HomeListsLogic.popularNew(rm, info, nowYear, ::tmdbKeyOf), HomeListsLogic.popularNew(rs, info, nowYear, ::tmdbKeyOf),
         all.associateBy { it.id }, trendItems, genresOk, rm, rs,
         HomeListsLogic.newestFirst(rm, info), HomeListsLogic.newestFirst(rs, info),
         HomeListsLogic.localNewest(rm, info), HomeListsLogic.localNewest(rs, info),
