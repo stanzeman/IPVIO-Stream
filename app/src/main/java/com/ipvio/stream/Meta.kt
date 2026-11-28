@@ -483,7 +483,7 @@ object MetaRepo {
         val country = AgeRatingLogic.country(MetaLangLogic.tmdbTag(Lang.code()))
         val body = getNow(
             "https://api.themoviedb.org/3/$type/${b.tmdbId}?api_key=${Config.TMDB_KEY}" +
-                "&language=${Lang.tmdb()}&append_to_response=external_ids,videos$ratings&include_video_language=${Lang.metaCode()},en,null"
+                "&language=${Lang.tmdb()}&append_to_response=external_ids,videos$ratings&include_video_language=${TrailerLogic.langOrder(Lang.metaCode(), Lang.code()).joinToString(",")},null"
         ) ?: return b
         var m = b
         try {
@@ -509,7 +509,7 @@ object MetaRepo {
                 o.optJSONArray("episode_run_time")?.let { if (it.length() > 0) it.getInt(0) else null }
             else o.optInt("runtime").takeIf { it > 0 }
             val imdb = if (b.isTv) o.optJSONObject("external_ids")?.str("imdb_id") else o.str("imdb_id")
-            // Trailer in the title-info language (T-061) if TMDB has one, otherwise English, otherwise any (TrailerLogic.pick)
+            // T-082: trailer in the title-info language, then the app language, then English, otherwise any (TrailerLogic.pick)
             val vids = ArrayList<TrailerLogic.Video>()
             o.optJSONObject("videos")?.optJSONArray("results")?.let { v ->
                 for (x in 0 until v.length()) {
@@ -518,7 +518,7 @@ object MetaRepo {
                         e.optString("iso_639_1").takeIf { it.isNotBlank() && it != "null" }, e.optBoolean("official")))
                 }
             }
-            val chosen = TrailerLogic.pick(vids, Lang.metaCode())
+            val chosen = TrailerLogic.pick(vids, TrailerLogic.langOrder(Lang.metaCode(), Lang.code()))
             val trailer: String? = chosen?.key
             var ov = o.str("overview")?.takeIf { it.isNotBlank() }
             if (ov == null && Lang.metaCode() != "en") {

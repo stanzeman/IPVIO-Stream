@@ -49,14 +49,26 @@ object TrailerLogic {
     class Video(val key: String, val site: String, val type: String, val lang: String?, val official: Boolean)
 
     /**
-     * The trailer to play: YouTube only, a trailer before a teaser, then the language (app language, English, any other),
-     * then official before fan uploads, then TMDB's order. Returns the video or null.
+     * T-082: languages to ask TMDB for and to prefer, in this order: the title-info language ([meta], T-061), the app
+     * language ([app]), English. Duplicates are dropped, so with both set to Russian the order is Russian, English.
      */
-    fun pick(videos: List<Video>, ui: String): Video? {
+    fun langOrder(meta: String, app: String): List<String> =
+        listOf(meta, app, "en").map { it.lowercase() }.filter { it.isNotBlank() }.distinct()
+
+    /** The trailer to play with [ui] first and English second, see the list variant. */
+    fun pick(videos: List<Video>, ui: String): Video? = pick(videos, langOrder(ui, "en"))
+
+    /**
+     * The trailer to play: YouTube trailers and teasers only. First the language (the earlier in [langs], the better;
+     * T-082: a Russian teaser beats an English trailer), then a trailer before a teaser, then official before fan uploads,
+     * then TMDB's order. Returns the video or null.
+     */
+    fun pick(videos: List<Video>, langs: List<String>): Video? {
         val yt = videos.filter { it.site.equals("YouTube", true) && validKey(it.key) && (it.type == "Trailer" || it.type == "Teaser") }
-        fun langRank(v: Video) = when (v.lang?.lowercase()) { ui.lowercase() -> 0; "en" -> 1; else -> 2 }
+        val order = langs.map { it.lowercase() }
+        fun langRank(v: Video) = order.indexOf(v.lang?.lowercase()).let { if (it < 0) order.size else it }
         return yt.withIndex().minWithOrNull(compareBy<IndexedValue<Video>>(
-            { if (it.value.type == "Trailer") 0 else 1 }, { langRank(it.value) }, { if (it.value.official) 0 else 1 }, { it.index }
+            { langRank(it.value) }, { if (it.value.type == "Trailer") 0 else 1 }, { if (it.value.official) 0 else 1 }, { it.index }
         ))?.value
     }
 
