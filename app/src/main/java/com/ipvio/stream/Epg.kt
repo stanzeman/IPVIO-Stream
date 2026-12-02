@@ -69,7 +69,8 @@ object Xmltv {
     var status by mutableStateOf("Noch nicht geladen")
     var channelCount by mutableStateOf(0)
     private val client = Net.withTimeouts(20, 180)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // T-093: background priority, so parsing the guide does not slow down the screens and the player
+    private val scope = CoroutineScope(SupervisorJob() + BgWork.io + BgWork.guard)
     private var job: Job? = null
 
     private fun prefs(c: Context) = c.getSharedPreferences("ipvio_epg", Context.MODE_PRIVATE)
@@ -181,6 +182,9 @@ object Xmltv {
             if (!force && loadedSig == sig && !EpgSnapshot.refreshDue(loadedAt, now)) return@launch
             if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
             val visibleBefore = data.progs.isNotEmpty()
+            // T-096 (upstream): with a guide on screen the reading waits for a moment without keys (the XML parse is the
+            // heaviest CPU work after the start). Without a guide, or with "Reload", it starts at once.
+            if (!force && visibleBefore) Calm.await()
             if (!visibleBefore) status = "Wird geladen …"
             val map = HashMap<String, MutableList<EpgEntry>>()
             var err: String? = null
@@ -197,6 +201,10 @@ object Xmltv {
                     val f = fetch(u, File(dir, EpgCacheLogic.fileName(u)), download)
                     parse(f, wanted, map, past, nameKeys, byName, extra, icon)
                 } catch (e: Exception) { err = if (e is PlaylistError) e.message else e.javaClass.simpleName }
+                catch (e: OutOfMemoryError) {
+                    // T-093 (upstream): a guide too large for the memory: keep what was read, no crash
+                    truncated = true; err = "OutOfMemoryError"; break
+                }
             }
             val progs = HashMap<String, List<EpgEntry>>(map.size * 2)
             for ((k, v) in map) progs[k] = v.sortedBy { it.start }
