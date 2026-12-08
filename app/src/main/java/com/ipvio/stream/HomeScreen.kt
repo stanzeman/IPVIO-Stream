@@ -204,6 +204,10 @@ private fun buildKids(
     )
 }
 
+/** T-108 (E19) with the own "Popular & new" lists (T-065/T-083) instead of upstream's top-rated list, for [HomeDb.lists]. */
+private fun dbPopularNew(l: List<Item>): List<Item> =
+    HomeListsLogic.popularNew(l, ::listInfo, java.util.Calendar.getInstance().get(java.util.Calendar.YEAR), ::tmdbKeyOf)
+
 /** T-108 (E19) with the own trend board: the normalised trending titles ("m:"/"t:" keys without the prefix) for [HomeDb.lists]. */
 private fun trendNames(b: TrendLogic.Board): Set<String> = b.titles.keys.mapTo(HashSet()) { it.substringAfter(':') }
 
@@ -473,7 +477,7 @@ fun HomeScreen(
     val dbLists by produceState(HomeDb.cached(data), data) {
         if (PlaylistStore.dbKey == null || data.byId.isEmpty()) { value = null; return@produceState }
         if (HomeDb.cached(data) != null) return@produceState
-        value = withContext(BgWork.io) { runCatching { HomeDb.lists(data, trendNames(trend), noAdult) { topRated(it) } }.getOrNull() } ?: value
+        value = withContext(BgWork.io) { runCatching { HomeDb.lists(data, trendNames(trend), noAdult) { dbPopularNew(it) } }.getOrNull() } ?: value
     }
     val topM = dbLists?.topM ?: data.topM
     val topS = dbLists?.topS ?: data.topS
