@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -95,6 +96,29 @@ object Xmltv {
     fun hasItem(item: Item): Boolean = has(item)
     fun forChannel(id: String?): List<EpgEntry> = if (id == null) emptyList() else data.progs[id.lowercase()] ?: emptyList()
     fun forItem(item: Item): List<EpgEntry> = forChannel(idFor(item))
+
+    /** T-110 (upstream automatic device test): a guide load or read is running. */
+    val busy: Boolean get() = job?.isActive == true
+
+    /** T-110: the shown guide was cut for memory. */
+    val cut: Boolean get() = truncated
+
+    /**
+     * T-108 (F37), adapted to the own guide store (T-055/T-059): frees the shows held in memory when a database-mode read runs
+     * out of memory; channel logos stay. The stored copy stays, so the next [start] reads it again (loadedSig 0 = not current).
+     * Returns the channels and shows freed (0, 0 = none).
+     */
+    fun release(): Pair<Int, Int> {
+        job?.cancel()
+        val d = data
+        val ch = d.progs.size
+        if (ch == 0) return 0 to 0
+        val shows = d.progs.values.sumOf { it.size }
+        data = EpgSnapshot.logosOnly(d); loadedAt = 0L; loadedSig = 0L; iconRev++
+        channelCount = 0
+        status = "Wird geladen …"
+        return ch to shows
+    }
 
     /** Changes when a new guide is shown, so channel lists already on screen draw new logos (read in [logo]). */
     private var iconRev by mutableStateOf(0)
@@ -197,15 +221,18 @@ object Xmltv {
             // A due refresh downloads again; a changed channel list reads the stored file (if younger than 12 hours)
             val download = force || (loadedSig == sig && EpgSnapshot.refreshDue(loadedAt, now))
             for (u in all) {
+                if (!isActive) break
                 try {
                     val f = fetch(u, File(dir, EpgCacheLogic.fileName(u)), download)
-                    parse(f, wanted, map, past, nameKeys, byName, extra, icon)
+                    parse(f, wanted, map, past, nameKeys, byName, extra, icon) { isActive }
                 } catch (e: Exception) { err = if (e is PlaylistError) e.message else e.javaClass.simpleName }
                 catch (e: OutOfMemoryError) {
                     // T-093 (upstream): a guide too large for the memory: keep what was read, no crash
                     truncated = true; err = "OutOfMemoryError"; break
                 }
             }
+            // T-108 (F47): freed meanwhile ([release]): what was read is dropped, not shown and not stored over the good copy
+            if (!isActive) return@launch
             val progs = HashMap<String, List<EpgEntry>>(map.size * 2)
             for ((k, v) in map) progs[k] = v.sortedBy { it.start }
             val byTitle = HashMap<String, String>()
@@ -236,6 +263,15 @@ object Xmltv {
     }
 
     private fun parseTime(s: String?): Long? = xmltvTime(s)
+
+    /**
+     * T-108 (F39): memory check of the guide reads. On Android System.gc() normally does not collect, so the heap use includes
+     * garbage; the check decides after a real collection, forced at most every 5 s ([GcGate]).
+     */
+    private fun memGate(): GcGate {
+        val rt = Runtime.getRuntime()
+        return GcGate(5_000L, { (rt.totalMemory() - rt.freeMemory()).toDouble() / rt.maxMemory() }, { System.nanoTime() / 1_000_000 }, { rt.gc() })
+    }
 
     private const val MAX_PER_CHANNEL = 80
     private const val MAX_DESC = 400
@@ -278,7 +314,7 @@ object Xmltv {
     private fun parse(
         src: File, wanted: Set<String>, out: HashMap<String, MutableList<EpgEntry>>, past: Map<String, Int> = emptyMap(),
         nameKeys: Set<String> = emptySet(), byName: HashMap<String, MutableSet<String>> = HashMap(), extra: HashSet<String> = HashSet(),
-        icons: HashMap<String, String> = HashMap()
+        icons: HashMap<String, String> = HashMap(), active: () -> Boolean = { true }
     ) {
         FileInputStream(src).use { raw ->
             var ins: InputStream = BufferedInputStream(raw)
@@ -291,6 +327,7 @@ object Xmltv {
             p.setInput(ins, null)
             val now = System.currentTimeMillis() / 1000
             val pool = StringPool()
+            val gate = memGate()
             var seen = 0
             var ev = p.eventType
             while (ev != XmlPullParser.END_DOCUMENT) {
@@ -337,7 +374,11 @@ object Xmltv {
                         if (l.size < MAX_PER_CHANNEL + pd * 48) l.add(EpgEntry(pool.of(title), shortDesc(desc), s, e))
                     }
                     // Memory is getting tight: stop and keep what has been read so far (better gaps in the program than a crash)
-                    if (++seen % 5000 == 0 && Mem.heapTight(0.70)) { truncated = true; return }
+                    // T-108 (F39): decided after a real collection (GcGate, as the playlist guards since F26): garbage counted as
+                    // used memory cut the guide on a weak device ("truncated, memory tight", 3,048 of 3,062 channels)
+                    if (++seen % 5000 == 0 && gate.tight(0.70)) { truncated = true; return }
+                    // T-108 (F47): the load was stopped ([release]): stop reading (the caller drops what was read)
+                    if (seen % 500 == 0 && !active()) return
                 }
                 ev = p.next()
             }

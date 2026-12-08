@@ -46,6 +46,10 @@ object AppSettings {
     var mergeSeasons by mutableStateOf(true)
     /** T-076: no cartoons and anime in the top lists and the big picture of the home screen. */
     var trendNoAnimation by mutableStateOf(true)
+    /** T-109c: ask which languages and categories to load whenever a playlist is added. Off by default. */
+    var chooseContent by mutableStateOf(true)
+    /** T-109d: Xtream logins download only the chosen categories through the provider's API (needs [chooseContent]). Off by default. */
+    var chooseOnlyDownload by mutableStateOf(false)
     var gridCols by mutableIntStateOf(4)
     var gridRows by mutableIntStateOf(3)
     var cardW by mutableIntStateOf(150)
@@ -103,6 +107,10 @@ object AppSettings {
         ipvioFilter = p.getBoolean("ipvio_filter", false)
         mergeSeasons = p.getBoolean("merge_seasons", true)
         trendNoAnimation = p.getBoolean("trend_no_animation", true)
+        // T-109: the content question is on until the user switches it by hand ("choose_content_set" marks that choice).
+        // An earlier build stored "choose_content" = false for users with a saved playlist; that value is ignored.
+        chooseContent = if (p.getBoolean("choose_content_set", false)) p.getBoolean("choose_content", true) else true
+        chooseOnlyDownload = p.getBoolean("choose_only_download", false)
         gridCols = p.getInt("grid_cols", 6).coerceIn(3, 10)
         gridRows = p.getInt("grid_rows", 3).coerceIn(2, 8)
         cardW = p.getInt("card_w", 150).coerceIn(110, 220)
@@ -146,9 +154,12 @@ object AppSettings {
         }
         searchHistory.clear()
         searchHistory.addAll((p.getString("search_hist", "") ?: "").split("\n").filter { it.isNotBlank() })
+        // T-126: decided before the one-time steps below write anything. Only a fresh install gets the new default background;
+        // every install that already stored a look setting keeps the one it has (or the former default).
+        val freshLook = LookDefaultsLogic.isFreshInstall(p.contains("look_accent"), p.contains("look_bg"), p.contains("look_ver"))
         if (p.getInt("look_ver", 1) < 2) {
             // One-time: set company colors (IPVIO green on navy) as the new default design. A custom color is kept.
-            p.edit().putInt("look_accent", 0).putInt("look_bg", 0).putInt("look_ver", 2).commit()
+            p.edit().putInt("look_accent", 0).putInt("look_bg", LookDefaultsLogic.startBg(freshLook)).putInt("look_ver", 2).commit()
         }
         if (p.getInt("look_ver", 1) < 4) {
             // One-time: replace earlier default greens (#39FF13, #22C55E) as custom color with the current one.
@@ -177,12 +188,12 @@ object AppSettings {
                 else -> acc
             }
             val bg = p.getInt("look_bg", 0)
-            e.putInt("look_accent", newAcc).putInt("look_bg", if (bg >= 5) Look.DEFAULT_BG else bg).remove("look_custom_was").commit()
+            e.putInt("look_accent", newAcc).putInt("look_bg", if (bg >= 5) LookDefaultsLogic.startBg(freshLook) else bg).remove("look_custom_was").commit()
         }
         Look.accentIdx = p.getInt("look_accent", Look.DEFAULT_ACCENT).coerceIn(0, Look.ACCENTS.size)
         Look.custom = p.getInt("look_custom", Look.BRAND_GREEN) and 0xFFFFFF
         Look.custom2 = p.getInt("look_custom2", -1).let { if (it < 0) -1 else it and 0xFFFFFF }
-        Look.bgIdx = p.getInt("look_bg", Look.DEFAULT_BG).coerceIn(0, Look.BGS.lastIndex)
+        Look.bgIdx = p.getInt("look_bg", Look.LEGACY_BG).coerceIn(0, Look.BGS.lastIndex)
         Look.motionChoice = p.getInt("look_motion", 2).coerceIn(0, 2)
         Look.uiScale = p.getInt("look_scale", Look.DEFAULT_SCALE).coerceIn(0, Look.SCALES.lastIndex)
     }
@@ -237,6 +248,16 @@ object AppSettings {
     fun setTrendNoAnimation(c: Context, v: Boolean) {
         trendNoAnimation = v
         prefs(c).edit().putBoolean("trend_no_animation", v).apply()
+    }
+
+    fun setChooseOnlyDownload(c: Context, v: Boolean) {
+        chooseOnlyDownload = v
+        prefs(c).edit().putBoolean("choose_only_download", v).apply()
+    }
+
+    fun setChooseContent(c: Context, v: Boolean) {
+        chooseContent = v
+        prefs(c).edit().putBoolean("choose_content", v).putBoolean("choose_content_set", true).apply()
     }
 
     fun setMergeSeasons(c: Context, v: Boolean) {
@@ -401,7 +422,7 @@ object Library {
     fun isWatch(id: String) = watch.contains(id)
 
     fun toggleFav(c: Context, id: String) {
-        if (!favs.remove(id)) favs.add(0, id)
+        if (!favs.remove(id)) { favs.add(0, id); PlaylistStore.adopt(c, id) }   // T-108f (F4)
         prefs(c).edit().putString("favs", favs.joinToString("\n")).apply()
     }
 
@@ -418,7 +439,7 @@ object Library {
     }
 
     fun toggleWatch(c: Context, id: String) {
-        if (!watch.remove(id)) watch.add(0, id)
+        if (!watch.remove(id)) { watch.add(0, id); PlaylistStore.adopt(c, id) }   // T-108f (F4)
         prefs(c).edit().putString("watch", watch.joinToString("\n")).apply()
     }
 
@@ -460,6 +481,7 @@ object History {
 
     fun add(c: Context, id: String) {
         if (PrivateCats.isPrivateId(id)) return   // private categories are never recorded (T-028)
+        PlaylistStore.adopt(c, id)   // T-108f (F4): a title read from the database stays in memory for the history rows
         ids.remove(id)
         ids.add(0, id)
         while (ids.size > 80) ids.removeAt(ids.lastIndex)
@@ -787,6 +809,8 @@ object Classifier {
         job = scope.launch {
             old?.cancelAndJoin()
             if (!MetaRepo.enabled() || all.isEmpty()) return@launch
+            // T-108 (E19): database mode: the whole playlist decides, not the window in memory
+            PlaylistStore.dbVodTotal?.let { if (!supported(it)) return@launch }
             run(app, all.filter { it.kind == Kind.SERIES } + all.filter { it.kind == Kind.MOVIE })
         }
     }
