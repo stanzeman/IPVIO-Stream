@@ -1144,3 +1144,12 @@ Numbered B-070 because B-046 to B-063 are used on the open playlist branches.
 - Marker: `loadUiTexts()` in `app/src/main/java/com/ipvio/stream/Lang.kt`
 - Test steps (**not device tested**): 1. Settings: switch the app language to English; search "trailer": the labels read in English, the page name too. 2. Switch to Turkish or Arabic: the same search shows the translated labels. 3. German: unchanged.
 - Status: not device tested. The translations were written by the assistant and need a native speaker's review (queue D3). Remaining German in the app is outside this change.
+
+### B-144 "Top 10 today": only recent titles, no TV formats (T-151)
+
+- Expected: "Top 10 today" (and the trending row of the database mode) shows movies released this year or in the 2 years before, and series whose first season aired this year or in the 5 years before. Talk shows, news, reality shows and soaps never appear. Titles without a date at TMDB are kept. A trend board saved before this rule is loaded again at the next start of Home.
+- Marker: `fun keep(isTv: Boolean, date: String?, genreIds: List<Int>, year: Int): Boolean` in `app/src/main/java/com/ipvio/stream/TrendLogic.kt`
+- Marker: `if (!TrendLogic.keep(isTv,` in `app/src/main/java/com/ipvio/stream/Trending.kt`
+- Test steps (**not device tested**, Fire TV, title info in Russian): 1. Install the update and open Home. 2. "Top 10 today" no longer shows "КВН", old Christmas movies or long-running shows such as "The Simpsons". 3. No talk show or reality show in the series row.
+- Status: JVM tests of the logic pass (T-151). Not device tested.
+

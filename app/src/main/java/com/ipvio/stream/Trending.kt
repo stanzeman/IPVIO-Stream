@@ -121,6 +121,10 @@ object Trending {
                     val o = a.optJSONObject(x) ?: continue
                     val id = o.optInt("id")
                     if (id <= 0) continue
+                    // T-151: no old titles and no TV formats (talk shows, news, reality, soaps)
+                    val g = o.optJSONArray("genre_ids")
+                    val genres = if (g == null) emptyList() else (0 until g.length()).map { g.optInt(it) }
+                    if (!TrendLogic.keep(isTv, o.optString(if (isTv) "first_air_date" else "release_date"), genres, year)) continue
                     val k = TrendLogic.key(isTv, id)
                     out.add(k)
                     for (f in listOf("title", "name", "original_title", "original_name")) {
@@ -148,7 +152,7 @@ object Trending {
         val points = TrendLogic.fuse(sources)
         if (points.isEmpty()) return null
         // Incomplete (a page failed): show it, but not as "today", so a later start loads again
-        return TrendLogic.Board(if (failed) "" else today, now, points, titles.filterValues { it in points }, focus, lang)
+        return TrendLogic.Board(if (failed) "" else today, now, points, titles.filterValues { it in points }, focus, lang, TrendLogic.RULES)
     }
 
     /** One page; null = error. A 429 stops the whole run. */
@@ -176,14 +180,14 @@ object Trending {
             val t = o.optJSONObject("t") ?: JSONObject()
             val titles = HashMap<String, String>()
             for (k in t.keys()) titles[k] = t.getString(k)
-            TrendLogic.Board(o.getString("day"), o.getLong("at"), points, titles, o.optString("f"), o.optString("l"))
+            TrendLogic.Board(o.getString("day"), o.getLong("at"), points, titles, o.optString("f"), o.optString("l"), o.optInt("r"))
         }
     } catch (e: Exception) {
         null
     }
 
     private fun write(ctx: Context, b: TrendLogic.Board) {
-        val o = JSONObject().put("day", b.day).put("at", b.savedAt).put("f", b.focus).put("l", b.lang)
+        val o = JSONObject().put("day", b.day).put("at", b.savedAt).put("f", b.focus).put("l", b.lang).put("r", b.rules)
             .put("p", JSONObject(b.points)).put("t", JSONObject(b.titles))
         val tmp = File(ctx.filesDir, "$FILE.tmp")
         tmp.writeText(o.toString())

@@ -58,11 +58,35 @@ object TrendLogic {
      */
     class Board(
         val day: String, val savedAt: Long, val points: Map<String, Double>, val titles: Map<String, String>, val focus: String = "",
-        val lang: String = ""
+        val lang: String = "", val rules: Int = 0
     ) {
         fun isEmpty() = points.isEmpty()
         /** Same content as a new object: the home screen recomputes its lists (it compares the board by identity). */
-        fun renewed() = Board(day, savedAt, points, titles, focus, lang)
+        fun renewed() = Board(day, savedAt, points, titles, focus, lang, rules)
+    }
+
+    /**
+     * T-151: version of the list rules ([keep]). A board saved with older rules is not fresh any more and is loaded again
+     * at once, so a changed filter shows without waiting for the next day.
+     */
+    const val RULES = 1
+    /** T-151: a movie counts only when it came out this year or in the [MOVIE_YEARS] years before. */
+    const val MOVIE_YEARS = 2
+    /** T-151: a series counts only when its first season aired this year or in the [SERIES_YEARS] years before. */
+    const val SERIES_YEARS = 5
+    /** T-151: TMDB TV genres that are TV formats, not series: News, Reality, Soap, Talk. Never in the Top 10. */
+    val TV_FORMAT_GENRES = setOf(10763, 10764, 10766, 10767)
+
+    /**
+     * T-151: whether a title of a TMDB list may get trend points. [date] is `release_date` (movie) or `first_air_date`
+     * (series), "yyyy-mm-dd"; [year] is the current year. Old titles (a classic trending at Christmas, a show running since
+     * 1986 like "КВН") and TV formats (talk shows, news, reality, soaps) are left out. A title without a date is kept
+     * (nothing to judge by).
+     */
+    fun keep(isTv: Boolean, date: String?, genreIds: List<Int>, year: Int): Boolean {
+        if (isTv && genreIds.any { it in TV_FORMAT_GENRES }) return false
+        val y = date?.trim()?.take(4)?.toIntOrNull() ?: return true
+        return y >= year - (if (isTv) SERIES_YEARS else MOVIE_YEARS)
     }
 
     val EMPTY = Board("", 0L, emptyMap(), emptyMap())
@@ -121,9 +145,9 @@ object TrendLogic {
         }
     }
 
-    /** The saved board is from today, for the same focus and the same TMDB language: no new request. */
+    /** The saved board is from today, for the same focus, the same TMDB language and the current [RULES]: no new request. */
     fun fresh(b: Board, today: String, focus: String = "", lang: String = ""): Boolean =
-        b.day == today && b.focus == focus && b.lang == lang && !b.isEmpty()
+        b.day == today && b.focus == focus && b.lang == lang && b.rules == RULES && !b.isEmpty()
 
     /** The saved board may still be shown (TMDB not reachable): not older than [MAX_AGE_MS], clock not gone back. */
     fun usable(b: Board, now: Long): Boolean = !b.isEmpty() && now - b.savedAt in 0..MAX_AGE_MS

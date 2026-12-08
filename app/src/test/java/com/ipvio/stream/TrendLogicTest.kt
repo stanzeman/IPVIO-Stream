@@ -10,7 +10,7 @@ class TrendLogicTest {
     private class T(val key: String?, val title: String, val local: Boolean = false)
 
     private fun board(points: Map<String, Double>, titles: Map<String, String> = emptyMap()) =
-        TrendLogic.Board("2026-11-25", 1_000L, points, titles)
+        TrendLogic.Board("2026-11-25", 1_000L, points, titles, rules = TrendLogic.RULES)
 
     private fun rank(items: List<T>, b: TrendLogic.Board, limit: Int = 10, tv: Boolean = false) =
         TrendLogic.rank(items, b, tv, { it.key }, { it.title }, { if (it.local) TrendLogic.LOCAL_BOOST else 1.0 }, limit).map { it.title }
@@ -104,7 +104,7 @@ class TrendLogicTest {
     }
 
     @Test fun board_of_other_focus_is_not_fresh() {
-        val b = TrendLogic.Board("2026-11-25", 1_000L, mapOf("m1" to 1.0), emptyMap(), TrendLogic.FOCUS_RU)
+        val b = TrendLogic.Board("2026-11-25", 1_000L, mapOf("m1" to 1.0), emptyMap(), TrendLogic.FOCUS_RU, rules = TrendLogic.RULES)
         assertTrue(TrendLogic.fresh(b, "2026-11-25", TrendLogic.FOCUS_RU))
         assertFalse(TrendLogic.fresh(b, "2026-11-25", ""))
         assertTrue(TrendLogic.usable(b, 2_000L))
@@ -141,7 +141,7 @@ class TrendLogicTest {
     }
 
     @Test fun board_of_other_language_is_not_fresh() {
-        val b = TrendLogic.Board("2026-11-25", 1_000L, mapOf("m1" to 1.0), emptyMap(), "", "ru-RU")
+        val b = TrendLogic.Board("2026-11-25", 1_000L, mapOf("m1" to 1.0), emptyMap(), "", "ru-RU", TrendLogic.RULES)
         assertTrue(TrendLogic.fresh(b, "2026-11-25", "", "ru-RU"))
         assertFalse(TrendLogic.fresh(b, "2026-11-25", "", "de-DE"))
         // A board saved before T-073 has no language: loaded again once
@@ -191,5 +191,33 @@ class TrendLogicTest {
         assertFalse(k == TrendLogic.verifyKey(TrendLogic.Board("2026-11-27", 1L, b.points, b.titles, "ru", "ru-RU"), 500))
         assertFalse(k == TrendLogic.verifyKey(TrendLogic.Board("2026-11-26", 1L, b.points, b.titles, "ru", "de-DE"), 500))
         assertFalse(k == TrendLogic.verifyKey(TrendLogic.Board("2026-11-26", 1L, b.points, b.titles, "", "ru-RU"), 500))
+    }
+
+    @Test fun keep_leaves_out_old_titles() {
+        // T-151: "КВН" (first aired 1986) is not a current series; a Christmas classic is not a current movie
+        assertFalse(TrendLogic.keep(true, "1986-11-08", listOf(35), 2026))
+        assertFalse(TrendLogic.keep(false, "1990-11-16", listOf(35, 10751), 2026))
+        assertTrue(TrendLogic.keep(false, "2024-01-01", emptyList(), 2026))
+        assertFalse(TrendLogic.keep(false, "2023-12-31", emptyList(), 2026))
+        assertTrue(TrendLogic.keep(true, "2021-03-01", listOf(18), 2026))
+        assertFalse(TrendLogic.keep(true, "2020-12-31", listOf(18), 2026))
+    }
+
+    @Test fun keep_leaves_out_tv_formats() {
+        // T-151: talk shows, news, reality and soaps never count, however new
+        for (g in listOf(10763, 10764, 10766, 10767)) assertFalse(TrendLogic.keep(true, "2026-10-01", listOf(18, g), 2026))
+        assertTrue(TrendLogic.keep(true, "2026-10-01", listOf(18, 80), 2026))
+    }
+
+    @Test fun keep_without_date_keeps_the_title() {
+        assertTrue(TrendLogic.keep(false, "", emptyList(), 2026))
+        assertTrue(TrendLogic.keep(true, null, emptyList(), 2026))
+    }
+
+    @Test fun board_of_older_rules_is_not_fresh() {
+        // T-151: a board saved before the filter (rules 0) loads again at once
+        val old = TrendLogic.Board("2026-12-08", 1_000L, mapOf("t1" to 1.0), emptyMap(), "", "ru-RU")
+        assertFalse(TrendLogic.fresh(old, "2026-12-08", "", "ru-RU"))
+        assertTrue(TrendLogic.fresh(old.renewed().let { TrendLogic.Board(it.day, it.savedAt, it.points, it.titles, it.focus, it.lang, TrendLogic.RULES) }, "2026-12-08", "", "ru-RU"))
     }
 }
