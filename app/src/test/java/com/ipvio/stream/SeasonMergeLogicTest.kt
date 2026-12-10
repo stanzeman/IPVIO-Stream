@@ -75,4 +75,9 @@ class SeasonMergeLogicTest {
         assertTrue(SeasonMergeLogic.mergeable("portal://122875526/series/68223.ser"))
         assertFalse(SeasonMergeLogic.mergeable("http://s.tv/series/u/p/1.mkv"))
     }
+
+    @Test fun diagnosticsLine_namesTheCountOnly() {
+        assertEquals("Combine seasons: 0 provider series with a season marker joined", SeasonMergeLogic.note(0))
+        assertEquals("Combine seasons: 12 provider series with a season marker joined", SeasonMergeLogic.note(12))
+    }
 }

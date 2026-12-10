@@ -94,4 +94,22 @@ class MatchLogicTest {
         assertEquals(0, MatchLogic.seasonOf("Тверская"))
         assertEquals(0, MatchLogic.seasonOf("Ocean's 11"))
     }
+
+    @Test fun trailingYear_splitsTheYearOffTheEnd() {
+        assertEquals("Tulsa King" to 2022, MatchLogic.trailingYear("Tulsa King 2022"))
+        assertEquals("Tulsa King" to 2022, MatchLogic.trailingYear("Tulsa King (2022)"))
+        assertEquals("The Office" to 2005, MatchLogic.trailingYear("The Office - 2005"))
+    }
+
+    @Test fun trailingYear_leavesOtherTitlesAlone() {
+        assertEquals(null, MatchLogic.trailingYear("1917"))
+        assertEquals(null, MatchLogic.trailingYear("Blade Runner 2049"))
+        assertEquals(null, MatchLogic.trailingYear("Apollo 13"))
+        assertEquals(null, MatchLogic.trailingYear("Game of Thrones"))
+    }
+
+    @Test fun sameTitle_ignoresAYearAtTheEndOfThePlaylistTitle() {
+        assertEquals(true, MatchLogic.sameTitle("Tulsa King 2022", "Tulsa King"))
+        assertEquals(false, MatchLogic.sameTitle("Tulsa Kings 2022", "Tulsa King"))
+    }
 }

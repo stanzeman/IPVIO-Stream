@@ -87,8 +87,73 @@ object Xmltv {
     @Volatile private var loadedAt = 0L
     @Volatile private var loadedSig = 0L
 
-    /** Guide id of a channel: its "tvg-id", otherwise the one found by name (null = none). */
-    fun idFor(item: Item): String? = item.tvgId ?: data.byTitle[item.title]
+    /**
+     * Guide id of a channel: the manual choice (T-153, [EpgOverrideLogic.NONE] = no guide), its "tvg-id", otherwise the one
+     * found by name (null = none).
+     */
+    fun idFor(item: Item): String? {
+        manual[item.id]?.let { return if (it == EpgOverrideLogic.NONE) null else it }
+        return item.tvgId ?: data.byTitle[item.title]
+    }
+
+    // ------------------------------------------------------------------ T-153 (upstream 1.5.7), on the own guide store
+
+    /** T-153: own guide first (true) or the playlist's guide first and the own guide only for the gaps (false, default). */
+    var ownFirst by mutableStateOf(false)
+        private set
+    /** T-153: guide logos replace the playlist's logos (true); default false = guide logo only for channels without one. */
+    var preferGuideLogos by mutableStateOf(false)
+        private set
+    private var settingsRead = false
+
+    /** T-153: reads the own-guide settings once (called by [start] and the settings page). */
+    fun loadSettings(c: Context) {
+        if (settingsRead) return
+        settingsRead = true
+        val p = prefs(c)
+        ownFirst = p.getBoolean("own_first", false)
+        preferGuideLogos = p.getBoolean("guide_logos", false)
+        manual = EpgOverrideLogic.decode(c.getSharedPreferences(MAP_PREFS, Context.MODE_PRIVATE).getString("map", ""))
+    }
+    fun setOwnFirst(c: Context, on: Boolean) { ownFirst = on; prefs(c).edit().putBoolean("own_first", on).apply() }
+    fun setPreferGuideLogos(c: Context, on: Boolean) { preferGuideLogos = on; prefs(c).edit().putBoolean("guide_logos", on).apply(); iconRev++ }
+
+    /** T-153: manual choices (channel ID to guide ID or [EpgOverrideLogic.NONE]); kept apart from "ipvio_epg" and backed up. */
+    const val MAP_PREFS = "ipvio_epgmap"
+    @Volatile private var manual: Map<String, String> = emptyMap()
+
+    /** T-153: manual choice of a channel: guide ID, [EpgOverrideLogic.NONE], or null = automatic. */
+    fun manualFor(i: Item): String? = manual[i.id]
+
+    /** T-153: ties [items] (a channel and its quality variants) to [guideId] ([EpgOverrideLogic.NONE] = no guide, null = automatic). */
+    fun setManual(c: Context, items: List<Item>, guideId: String?) {
+        loadSettings(c)
+        val m = EpgOverrideLogic.with(manual, items.map { it.id }, guideId)
+        manual = m
+        c.getSharedPreferences(MAP_PREFS, Context.MODE_PRIVATE).edit().putString("map", EpgOverrideLogic.encode(m)).apply()
+        Epg.trim()
+        iconRev++
+    }
+
+    /** T-153: all channels of the last read guide files (for the picker), empty when none was stored yet. Reads a file. */
+    fun guideChannels(c: Context): List<EpgOverrideLogic.GuideChannel> = runCatching {
+        File(c.cacheDir, EpgCacheLogic.CHANNELS_FILE).inputStream().buffered(1 shl 16).use { EpgCacheLogic.readChannels(it)?.second }
+    }.getOrNull() ?: emptyList()
+
+    /** T-153: reads the guide again for the last channels (after a manual choice; the shown guide stays meanwhile). */
+    fun restart(c: Context) { last?.let { start(it.c, it.urls, it.items) } }
+
+    /**
+     * T-153: logo of a channel row: the playlist's logo, the guide's logo when there is none (or always with
+     * [preferGuideLogos]). Other kinds keep their own logo.
+     */
+    fun logoFor(i: Item): String? {
+        if (i.kind != Kind.LIVE) return i.logo
+        if (iconRev < 0) return null   // read so the rows draw again when logos arrive
+        val d = data
+        val g = idFor(i)?.let { d.icons[it.lowercase()] } ?: if (i.tvgId == null) d.iconByTitle[i.title] else null
+        return EpgOverrideLogic.logo(i.logo, g, preferGuideLogos)
+    }
 
     fun has(id: String?): Boolean = id != null && data.progs.containsKey(id.lowercase())
     fun has(item: Item): Boolean = has(idFor(item))
@@ -123,14 +188,8 @@ object Xmltv {
     /** Changes when a new guide is shown, so channel lists already on screen draw new logos (read in [logo]). */
     private var iconRev by mutableStateOf(0)
 
-    /** Logo of a channel: the playlist's own, otherwise the icon of its guide channel (null = none). */
-    fun logo(item: Item): String? {
-        item.logo?.let { return it }
-        if (item.kind != Kind.LIVE || iconRev < 0) return null
-        val d = data
-        val id = item.tvgId ?: d.byTitle[item.title]
-        return id?.let { d.icons[it.lowercase()] } ?: d.iconByTitle[item.title]
-    }
+    /** Logo of a channel: the playlist's own, otherwise the icon of its guide channel (null = none). Same as [logoFor]. */
+    fun logo(item: Item): String? = logoFor(item)
 
     private fun show(d: EpgData, at: Long, sig: Long, note: String) {
         data = d; loadedAt = at; loadedSig = sig
@@ -168,10 +227,15 @@ object Xmltv {
      */
     /** [delayMs]: at app start the guide waits a little so the home screen and the playlist get the CPU first. */
     fun start(c: Context, urls: List<String>, items: List<Item>, delayMs: Long = 0L, force: Boolean = false) {
-        val all = (urls + listOf(customUrl(c))).filter { it.startsWith("http") }.distinct()
+        loadSettings(c)
+        // T-153: the own guide addresses (one or more) before or after the playlist's
+        val all = EpgOverrideLogic.orderUrls(urls, EpgOverrideLogic.splitUrls(customUrl(c)), ownFirst).filter { it.startsWith("http") }.distinct()
         if (all.isEmpty()) { status = "Keine EPG-Adresse gefunden"; return }
         val live = items.filter { it.kind == Kind.LIVE }
-        val wanted = live.mapNotNull { it.tvgId?.lowercase() }.toSet()
+        val man = manual
+        val wanted = live.mapNotNull { it.tvgId?.lowercase() }.toHashSet()
+        // T-153: guide channels chosen by hand are read too
+        for (it in live) man[it.id]?.takeIf { v -> v != EpgOverrideLogic.NONE }?.let { v -> wanted.add(v.lowercase()) }
         // Channels without a "tvg-id" are looked up by name in the guide (T-053)
         val nameKeys = live.filter { it.tvgId == null }.map { EpgNameLogic.key(it.title) }.filter { it.isNotEmpty() }.toSet()
         if (wanted.isEmpty() && nameKeys.isEmpty()) { status = "Playlist enthält keine Sender-IDs (tvg-id)"; return }
@@ -216,6 +280,8 @@ object Xmltv {
             val byName = HashMap<String, MutableSet<String>>()
             val extra = HashSet<String>()
             val icon = HashMap<String, String>()
+            // T-153: all channels of the guide files, for the channel picker (first file wins an ID)
+            val guideDir = LinkedHashMap<String, EpgOverrideLogic.GuideChannel>()
             // Stored copies of addresses no longer in use are removed (T-055)
             runCatching { EpgCacheLogic.unused(dir.list()?.toList() ?: emptyList(), all).forEach { File(dir, it).delete() } }
             // A due refresh downloads again; a changed channel list reads the stored file (if younger than 12 hours)
@@ -224,7 +290,7 @@ object Xmltv {
                 if (!isActive) break
                 try {
                     val f = fetch(u, File(dir, EpgCacheLogic.fileName(u)), download)
-                    parse(f, wanted, map, past, nameKeys, byName, extra, icon) { isActive }
+                    parse(f, wanted, map, past, nameKeys, byName, extra, icon, guideDir, EpgOverrideLogic.hostOf(u)) { isActive }
                 } catch (e: Exception) { err = if (e is PlaylistError) e.message else e.javaClass.simpleName }
                 catch (e: OutOfMemoryError) {
                     // T-093 (upstream): a guide too large for the memory: keep what was read, no crash
@@ -233,6 +299,13 @@ object Xmltv {
             }
             // T-108 (F47): freed meanwhile ([release]): what was read is dropped, not shown and not stored over the good copy
             if (!isActive) return@launch
+            if (guideDir.isNotEmpty()) runCatching {
+                val tmp = File(dir, EpgCacheLogic.CHANNELS_FILE + ".tmp")
+                tmp.outputStream().buffered(1 shl 16).use { EpgCacheLogic.writeChannels(it, all.hashCode().toLong(), guideDir.values.toList()) }
+                val cf = File(dir, EpgCacheLogic.CHANNELS_FILE)
+                if (!tmp.renameTo(cf)) { cf.delete(); tmp.renameTo(cf) }
+            }
+            guideDir.clear()
             val progs = HashMap<String, List<EpgEntry>>(map.size * 2)
             for ((k, v) in map) progs[k] = v.sortedBy { it.start }
             val byTitle = HashMap<String, String>()
@@ -314,7 +387,8 @@ object Xmltv {
     private fun parse(
         src: File, wanted: Set<String>, out: HashMap<String, MutableList<EpgEntry>>, past: Map<String, Int> = emptyMap(),
         nameKeys: Set<String> = emptySet(), byName: HashMap<String, MutableSet<String>> = HashMap(), extra: HashSet<String> = HashSet(),
-        icons: HashMap<String, String> = HashMap(), active: () -> Boolean = { true }
+        icons: HashMap<String, String> = HashMap(), guideDir: LinkedHashMap<String, EpgOverrideLogic.GuideChannel>? = null,
+        source: String = "", active: () -> Boolean = { true }
     ) {
         FileInputStream(src).use { raw ->
             var ins: InputStream = BufferedInputStream(raw)
@@ -329,19 +403,23 @@ object Xmltv {
             val pool = StringPool()
             val gate = memGate()
             var seen = 0
+            var chSeen = 0
+            var dirOff = guideDir == null
             var ev = p.eventType
             while (ev != XmlPullParser.END_DOCUMENT) {
                 if (ev == XmlPullParser.START_TAG && p.name == "channel") {
                     val cid = p.getAttributeValue(null, "id")?.lowercase()
                     var ic: String? = null
+                    var name: String? = null
                     var inner = p.next()
                     while (!(inner == XmlPullParser.END_TAG && p.name == "channel") && inner != XmlPullParser.END_DOCUMENT) {
-                        if (inner == XmlPullParser.START_TAG && p.name == "display-name" && cid != null && nameKeys.isNotEmpty()) {
+                        if (inner == XmlPullParser.START_TAG && p.name == "display-name" && cid != null && (nameKeys.isNotEmpty() || (!dirOff && name == null))) {
                             // Plain text of the tag (upstream 1.5.0: nextText() throws on a tag with child elements and
                             // would lose the whole guide of that source)
                             inner = p.next()
                             if (inner == XmlPullParser.TEXT) {
-                                val k = EpgNameLogic.key(p.text ?: "")
+                                if (name == null) name = p.text?.trim()
+                                val k = if (nameKeys.isEmpty()) "" else EpgNameLogic.key(p.text ?: "")
                                 if (k.isNotEmpty() && k in nameKeys) { byName.getOrPut(k) { HashSet() }.add(cid); extra.add(cid) }
                             }
                             continue
@@ -352,6 +430,11 @@ object Xmltv {
                     }
                     // Icon only for channels of this playlist (by tvg-id or by name), so memory stays small
                     if (cid != null && ic != null && (cid in wanted || cid in extra)) icons[cid] = ic
+                    // T-153: channel list for the picker; stops when memory gets tight (the guide itself goes on)
+                    if (!dirOff && cid != null && guideDir != null) {
+                        if (++chSeen % 1000 == 0 && gate.tight(0.70)) dirOff = true
+                        else if (cid !in guideDir) guideDir[cid] = EpgOverrideLogic.GuideChannel(cid, name ?: cid, ic, source)
+                    }
                 } else if (ev == XmlPullParser.START_TAG && p.name == "programme") {
                     val ch = p.getAttributeValue(null, "channel")?.lowercase()
                     val s = parseTime(p.getAttributeValue(null, "start"))

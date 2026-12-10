@@ -17,6 +17,12 @@ object SeasonMergeLogic {
         """(?iu)^(.*?\S)[\s._-]+[(\[]?\s*(?:(?:s|season|seasons|staffel|saison|temporada|stagione|sezon|sezona|seizoen|sæson|сезон)\s*\.?\s*0*(\d{1,2})(?:\s*[-–]\s*\d{1,2})?|0*(\d{1,2})(?:\s*-?(?:й|ый))?\s*сезон)\s*[)\]]?\s*\.?$"""
     )
 
+    /**
+     * Diagnostics line after a parse with "Combine seasons" on (issue #151): how many provider series carried a season marker.
+     * 0 although the list has series means the provider's names do not follow the pattern, so nothing could be joined.
+     */
+    fun note(joined: Int): String = "Combine seasons: $joined provider series with a season marker joined"
+
     /** Title without the season marker and the season number, or null if the title has no marker. */
     fun split(title: String): Pair<String, Int>? {
         val m = MARK.matchEntire(title.trim()) ?: return null
