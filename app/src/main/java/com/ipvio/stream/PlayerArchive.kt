@@ -245,7 +245,6 @@ fun BoxScope.ArchivePanel(
 }
 
 /** True when the focus moved; false when the row is not composed yet (the request throws then). */
-private fun FocusRequester.tryFocus(): Boolean = runCatching { requestFocus() }.getOrDefault(false)
 
 @Composable
 private fun ArchiveColumn(title: String, modifier: Modifier, content: @Composable () -> Unit) {
