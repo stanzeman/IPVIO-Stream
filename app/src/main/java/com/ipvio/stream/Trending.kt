@@ -3,6 +3,7 @@ package com.ipvio.stream
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -67,6 +68,18 @@ object Trending {
         }
         return old
     }
+
+    /**
+     * T-285e (upstream idea, own trend board): reads the stored board at launch (before the first screen), so the home page
+     * has the Top 10 at its first frame. A board that is too old or a damaged file is not used.
+     */
+    fun loadStored(c: Context) {
+        if (cache != null || !MetaRepo.enabled()) return
+        runCatching { read(c)?.takeIf { TrendLogic.usable(it, System.currentTimeMillis()) }?.let { if (cache == null) cache = it } }
+    }
+
+    /** T-285e: the board in memory without waiting (empty without a TMDB key or before anything was stored or loaded). */
+    fun known(): TrendLogic.Board = if (MetaRepo.enabled()) cache?.takeIf { TrendLogic.usable(it, System.currentTimeMillis()) } ?: TrendLogic.EMPTY else TrendLogic.EMPTY
 
     /** TMDB key of a playlist title from the stored match (null = not matched yet). */
     fun keyOf(i: Item): String? = MetaRepo.cached(i)?.takeIf { it.tmdbId > 0 }?.let { TrendLogic.key(it.isTv, it.tmdbId) }
