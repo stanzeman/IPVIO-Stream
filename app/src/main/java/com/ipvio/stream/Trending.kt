@@ -3,7 +3,6 @@ package com.ipvio.stream
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
