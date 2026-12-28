@@ -174,22 +174,6 @@ http://h/x
     }
 
     @Test
-    fun extGrpLineGivesTheCategory() {
-        assertEquals("Общие", LoadLogic.extGroup("#EXTGRP:Общие"))
-        assertEquals("News", LoadLogic.extGroup("  #extgrp: News  "))
-        assertNull(LoadLogic.extGroup("#EXTGRP:   "))
-        assertNull(LoadLogic.extGroup("#EXTINF:-1,Name"))
-    }
-
-    @Test
-    fun groupTitleWinsOverExtGrp() {
-        assertEquals("A", LoadLogic.pickGroup("A", "B"))
-        assertEquals("B", LoadLogic.pickGroup("", "B"))
-        assertEquals("B", LoadLogic.pickGroup(null, "B"))
-        assertEquals("Sonstige", LoadLogic.pickGroup(null, null))
-    }
-
-    @Test
     fun parserTakesCategoryFromExtGrpAfterOrBeforeExtinf() {
         val m3u = """
             #EXTM3U

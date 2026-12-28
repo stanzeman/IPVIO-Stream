@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.Request
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
@@ -26,7 +27,6 @@ import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.TimeZone
-import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.GZIPInputStream
 
 private val FMT = object : ThreadLocal<HashMap<String, SimpleDateFormat>>() {
@@ -68,26 +68,60 @@ fun dayNumLabel(sec: Long): String = fmt("EEE d").format(Date(sec * 1000))
 /** Date of the Schedule heading "Saturday, 19 April" (T-321c). */
 fun headingDayLabel(sec: Long): String = fmt("EEEE, d MMMM").format(Date(sec * 1000))
 
+/** S4-13: the identifier of the playlist for the guide, catch-up, account and title requests, see [ProviderUaLogic]. */
+internal object ProviderUa {
+    @Volatile private var app: Context? = null
+
+    /** Gives the playlists to read; until then requests go out as before. */
+    fun attach(c: Context) { app = c.applicationContext }
+
+    private val identify = ProviderUaLogic.Identify(BuildConfig.VERSION_NAME) {
+        app?.let { c ->
+            runCatching {
+                PlayerUaLogic.withBackups(
+                    PlaylistStore.allUrls(c).map { PlayerUaLogic.Source(it, PlaylistStore.nativeUa(c, it), PlaylistStore.customUa(c, it)) }, HostFailover.groups()
+                )
+            }.getOrNull()
+        }.orEmpty()
+    }
+
+    fun client(base: okhttp3.OkHttpClient): okhttp3.OkHttpClient = base.newBuilder().addInterceptor(identify).build()
+}
+
 /** Shared network access for program info: one client (connections are reused) and at most 6 requests at the same time. */
 object EpgNet {
-    val client = Net.withTimeouts(8, 12)
+    val client = ProviderUa.client(Net.withTimeouts(8, 12))
     val gate = Semaphore(6)
 
-    suspend fun fetch(url: String): String? = gate.withPermit {
-        withContext(Dispatchers.IO) {
+    /** T-515: queries that answered without any show a moment ago. */
+    val nothing = EmptyAnswers<String>()
+    /** T-584: addresses that failed a moment ago. Only the programme search leaves them out ([resting]), all others ask again as before. */
+    private val failed = EmptyAnswers<String>()
+    private val shared = SharedCalls<String, String?>(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+
+    /** T-515: the same address asked twice at the same time is loaded once. */
+    suspend fun fetch(url: String): String? = shared.run(url) {
+        gate.withPermit {
             try {
                 client.newCall(Request.Builder().url(url).build()).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
             } catch (e: Exception) {
                 null
             }
-        }
+        }.also { if (it == null) ProgAskLogic.noteFailed(failed, url, System.currentTimeMillis()) }
+    }
+
+    /** T-584: the short guide of [item] was empty or failed a moment ago. Same addresses as in [Epg.now]. */
+    fun resting(item: Item): Boolean {
+        val url = Epg.xtreamApi(item, "get_short_epg") ?: return false
+        val now = System.currentTimeMillis()
+        return nothing.skip(url, now) || failed.skip("$url&limit=8", now)
     }
 }
 
 object Xmltv {
     var status by mutableStateOf("Noch nicht geladen")
     var channelCount by mutableStateOf(0)
-    private val client = Net.withTimeouts(20, 180)
+    private val client = ProviderUa.client(Net.withTimeouts(20, 180))
     // T-093: background priority, so parsing the guide does not slow down the screens and the player
     private val scope = CoroutineScope(SupervisorJob() + BgWork.io + BgWork.guard)
     private var job: Job? = null
@@ -248,10 +282,11 @@ object Xmltv {
      */
     /** [delayMs]: at app start the guide waits a little so the home screen and the playlist get the CPU first. */
     fun start(c: Context, urls: List<String>, items: List<Item>, delayMs: Long = 0L, force: Boolean = false) {
+        ProviderUa.attach(c)
         loadSettings(c)
         // T-153: the own guide addresses (one or more) before or after the playlist's
         val all = EpgOverrideLogic.orderUrls(urls, EpgOverrideLogic.splitUrls(customUrl(c)), ownFirst).filter { it.startsWith("http") }.distinct()
-        if (all.isEmpty()) { status = "Keine EPG-Adresse gefunden"; return }
+        if (all.isEmpty()) { status = GuideSetupLogic.NO_ADDRESS; return }
         val live = items.filter { it.kind == Kind.LIVE }
         val man = manual
         val wanted = live.mapNotNull { it.tvgId?.lowercase() }.toHashSet()
@@ -503,7 +538,7 @@ class LruCache<K, V>(private val max: Int) {
 
 object Epg {
     private val cache = LruCache<String, Pair<Long, List<EpgEntry>>>(400)
-    fun trim() = cache.clear()
+    fun trim() { cache.clear(); EpgNet.nothing.clear() }
     private val LIVE_RE = Regex("""^(https?://[^/]+)/(?:live/)?([^/]+)/([^/]+)/(\d+)(?:\.\w+)?(?:\?.*)?$""")
 
     fun supported(item: Item): Boolean = LIVE_RE.matches(item.url) || Xmltv.has(item)
@@ -531,7 +566,7 @@ object Epg {
         try {
             val a = JSONObject(body).optJSONArray("epg_listings")
             if (a != null) for (x in 0 until a.length()) {
-                val o = a.getJSONObject(x)
+                val o = a.optJSONObject(x) ?: continue
                 val s = o.optString("start_timestamp").toLongOrNull() ?: continue
                 val e = o.optString("stop_timestamp").toLongOrNull() ?: continue
                 if (!epgSane(s, e) || !keep(s, e)) continue
@@ -556,11 +591,12 @@ object Epg {
         val local = Xmltv.forItem(item).filter { it.end > nowSec }
         if (local.isNotEmpty() && current(local) != null) return local.take(8).also { cache[item.id] = nowMs to it }
         val url = xtreamApi(item, "get_short_epg")
-        if (url != null) {
+        if (url != null && !EpgNet.nothing.skip(url, nowMs)) {
             val body = EpgNet.fetch("$url&limit=8")
             if (body != null) {
                 val out = parseListings(body)
                 if (out.isNotEmpty()) { cache[item.id] = nowMs to out; return out }
+                EpgNet.nothing.empty(url, System.currentTimeMillis())
             }
         }
         return local.take(8)

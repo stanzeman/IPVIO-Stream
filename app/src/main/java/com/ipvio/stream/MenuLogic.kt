@@ -5,8 +5,9 @@ package com.ipvio.stream
  * Guarantees: every area occurs exactly once, "Start" (0) and "Settings" (5) can never be hidden.
  */
 object MenuLogic {
-    const val COUNT = 15
+    const val COUNT = 16
     const val HOME = 0
+    const val SERIES = 2
     const val SEARCH = 4
     const val SETTINGS = 5
     /** Since round 13 (draft): TV guide, favorites (channels), "Meine Liste" (movies/series). */
@@ -19,9 +20,11 @@ object MenuLogic {
     const val SPORT = 10
     /** T-052a: sidebar tab with the downloads (queue, delete). */
     const val DOWNLOADS = 11
-    /** T-077: cartoons and anime (kids area), right under "Series". */
+    /**
+     * T-276g: the Kids hub. Shown only while the hub is switched on; it goes right under "Series" (or Anime). Own build: 12
+     * (upstream 15), the id of the own kids area (T-077) it replaced in T-901, so stored menu orders keep their meaning.
+     */
     const val KIDS = 12
-    const val SERIES = 2
     /**
      * T-178: Archive (catch-up): past shows of the channels that offer an archive. Hidden by default.
      * Own build: 13, because 12 is the kids area here (stored menu order and hidden list keep their meaning).
@@ -34,8 +37,13 @@ object MenuLogic {
      * Own build: 14 (upstream 13), because 12 is the kids area and 13 the archive here.
      */
     const val DISCOVER = 14
+    /**
+     * T-276f: the Anime hub. Shown only while the hub is switched on (`AnimeHubLogic.gate`), after "Series"; stored orders from
+     * before get it there too ([parseOrder]). Own build: 15 (upstream 14), see [KIDS].
+     */
+    const val ANIME = 15
     /** As in the draft: Home, Live TV, movies, series, EPG, favorites, "Meine Liste", (search), settings. */
-    val DEFAULT_ORDER = listOf(0, 3, 1, 2, KIDS, SPORT, EPG, FAVS, MYLIST, VERLAUF, SEARCH, DOWNLOADS, ARCHIVE, DISCOVER, 5)
+    val DEFAULT_ORDER = listOf(0, 3, 1, 2, ANIME, KIDS, SPORT, EPG, FAVS, MYLIST, VERLAUF, SEARCH, DOWNLOADS, ARCHIVE, DISCOVER, 5)
     /**
      * Search sits at the top in the header, not in the sidebar: hidden by default.
      * EPG (round 14, user's wish): also hidden – the TV guide is reachable via Live TV.
@@ -48,12 +56,12 @@ object MenuLogic {
         val order = (raw ?: DEFAULT_ORDER.joinToString(",")).split(",").mapNotNull { it.trim().toIntOrNull() }
             .filter { it in 0 until COUNT }.distinct().toMutableList()
         for (id in 0 until COUNT) if (id !in order) {
-            // T-077: the kids area goes right under "Series" (if it is in the order)
-            val ser = order.indexOf(SERIES)
-            if (id == KIDS && ser >= 0) { order.add(ser + 1, id); continue }
             // New area (saved order from before): insert before "Settings", not after
             val s = order.indexOf(SETTINGS)
-            if (id >= EPG && s >= 0) order.add(s, id) else order.add(id)
+            val series = order.indexOf(SERIES)
+            // Kids (12) comes first, then Anime (15) goes in front of it: Series, Anime, Kids (T-276f, T-276g)
+            if ((id == ANIME || id == KIDS) && series >= 0) order.add(series + 1, id)
+            else if (id >= EPG && s >= 0) order.add(s, id) else order.add(id)
         }
         return order
     }
@@ -62,9 +70,11 @@ object MenuLogic {
         (raw ?: "").split(",").mapNotNull { it.trim().toIntOrNull() }
             .filter { it in 0 until COUNT && it != HOME && it != SETTINGS }.distinct()
 
-    fun move(order: List<Int>, id: Int, delta: Int): List<Int> {
+    /** [absent]: entries the list on screen does not show; a step goes past them. */
+    fun move(order: List<Int>, id: Int, delta: Int, absent: Set<Int> = emptySet()): List<Int> {
         val i = order.indexOf(id)
-        val j = i + delta
+        var j = i + delta
+        while (delta != 0 && j in order.indices && order[j] in absent) j += if (delta > 0) 1 else -1
         if (i < 0 || j < 0 || j >= order.size) return order
         val m = order.toMutableList()
         m.removeAt(i); m.add(j, id)
