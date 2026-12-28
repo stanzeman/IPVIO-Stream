@@ -68,7 +68,7 @@ private fun HomeRail(st: StudioState) {
     val ctx = st.ctx
     StudioChoice(
         "Startseite", listOf("Große Vorschau", "Klassisch"), if (General.homeClassic) 1 else 0, StudioLogic.BIG,
-        listOf("Große Vorschau: oben das große Bild des markierten Titels oder Senders, auch bei Live TV mit stummer Sender-Vorschau und Standbildern auf den Live-Karten. Klassisch: die Startseite wie bisher, mit größeren Titeln und ohne Live-Vorschau.")
+        listOf("Große Vorschau: oben das große Bild des markierten Titels oder Senders, auch bei Live TV mit stummer Sender-Vorschau. Klassisch: die Startseite wie bisher, mit größeren Titeln und ohne Live-Vorschau.")
         , trial = { v, i -> v.copy(homeClassic = i == 1) }
     ) { General.setHomeClassic(ctx, it == 1) }
     val secs = listOf(0, 6, 9, 15)

@@ -444,15 +444,8 @@ fun ChannelNowCard(item: Item, modifier: Modifier, cardHeight: Dp = dpx(110), on
             }
             // Logo left, all texts left-aligned to its right: channel, what is on now, start and end time
             else Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(12))) {
-                // T-105: the last picture seen of the channel (16:9, LIVE badge); without one the logo as before
-                // T-106: the classic home keeps the logo
-                val still = remember(item.id, LiveStills.version, General.homeClassic) { if (General.homeClassic) null else LiveStills.model(ctx, item) }
-                if (still != null) Box(Modifier.width(dpx(104)).height(dpx(58)).clip(RoundedCornerShape(DS.RadiusCard)).background(Color.Black)) { FocusInkScope(false) {
-                    AsyncImage(still, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    // Typeset: badge on a picture, 12 sp (was 10 sp). Documented exception to B-108 (badge, not running text)
-                    Box(Modifier.align(Alignment.BottomStart).padding(dpx(4))) { KeySign("LIVE", fill = DS.SignLive, ink = Color.White, small = true) }
-                    if (Library.isFav(item.id)) AppIcon(AIcon.Star, DS.Gold, Modifier.align(Alignment.TopEnd).padding(dpx(3)), dpx(14))
-                } } else LogoPlate(Modifier.size(dpx(68)).clip(RoundedCornerShape(DS.RadiusCard))) {
+                // T-902 (own build): always the logo, never the last picture seen of the channel (T-105 in the original)
+                LogoPlate(Modifier.size(dpx(68)).clip(RoundedCornerShape(DS.RadiusCard))) {
                     val lgx = Xmltv.logo(item)
                     if (lgx != null) AsyncImage(lgx, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                     else Text(raw = true, text = item.shownTitle.take(3).uppercase(), color = Color.White, fontSize = spx(22), fontWeight = FontWeight.ExtraBold)

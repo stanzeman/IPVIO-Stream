@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Home: the channel cards show the channel logo again, never the last picture seen of the channel. The big preview at the top is unchanged. Not built with Gradle, not device tested yet (T-902)
 - Kids: the own Kids area is replaced by the Kids hub of release 1.6, and the hub shows the rows "Top 10 movies" and "Top 10 series" from the app's own trend list (only titles of the hub, filled up with "Popular & new"). The hub is off by default: switch it on in Settings > Genres & categories > "Smart categories". Its own "Highest age" (default 6) replaces "Age limit in the Kids tab"; a value set there before is not taken over. Not built with Gradle, not device tested yet (T-901)
 - "Top 10 today": only recent titles count. Movies must be from this year or the 2 years before, series must have started this year or in the 5 years before, so old shows (for example "КВН", running since 1986) and classics trending at Christmas no longer appear. Talk shows, news, reality shows and soaps are left out completely. The trend list is loaded again once after the update. Not built with Gradle, not device tested yet
 - "Popular & new" (home screen, Movies, Series, Kids): the same film or series from several playlist entries (for example two lists, or a German and an original title with the same TMDB id) now appears once, with its best-ranked copy. Not built with Gradle, not device tested yet

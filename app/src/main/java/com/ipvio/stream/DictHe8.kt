@@ -293,5 +293,5 @@ Datei fehlt¦הקובץ חסר
 Handy mit demselben WLAN verbinden wie dieses Gerät. Im Browser des Handys diese Adresse öffnen:¦חבר את הטלפון לאותה רשת Wi-Fi כמו המכשיר הזה. פתח את הכתובת הזו בדפדפן של הטלפון:
 Große Vorschau¦תצוגה מקדימה גדולה
 Klassisch¦קלאסי
-Große Vorschau: oben das große Bild des markierten Titels oder Senders, auch bei Live TV mit stummer Sender-Vorschau und Standbildern auf den Live-Karten. Klassisch: die Startseite wie bisher, mit größeren Titeln und ohne Live-Vorschau.¦תצוגה מקדימה גדולה: התמונה הגדולה של הכותר או הערוץ שנבחר בראש המסך, גם בשידור חי עם תצוגה מקדימה מושתקת של הערוץ ותמונות סטילס בכרטיסי השידור החי. קלאסי: מסך הבית כמו קודם, עם כותרים גדולים יותר וללא התצוגה המקדימה החיה.
+Große Vorschau: oben das große Bild des markierten Titels oder Senders, auch bei Live TV mit stummer Sender-Vorschau. Klassisch: die Startseite wie bisher, mit größeren Titeln und ohne Live-Vorschau.¦תצוגה מקדימה גדולה: התמונה הגדולה של הכותר או הערוץ שנבחר בראש המסך, גם בשידור חי עם תצוגה מקדימה מושתקת של הערוץ. קלאסי: מסך הבית כמו קודם, עם כותרים גדולים יותר וללא התצוגה המקדימה החיה.
 """

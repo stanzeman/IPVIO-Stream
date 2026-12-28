@@ -429,7 +429,7 @@ Datei fehlt¦Файл відсутній
 Handy mit demselben WLAN verbinden wie dieses Gerät. Im Browser des Handys diese Adresse öffnen:¦Підключи телефон до тієї самої Wi‑Fi мережі, що й цей пристрій. Відкрий у браузері телефону цю адресу:
 Große Vorschau¦Великий попередній перегляд
 Klassisch¦Класичний
-Große Vorschau: oben das große Bild des markierten Titels oder Senders, auch bei Live TV mit stummer Sender-Vorschau und Standbildern auf den Live-Karten. Klassisch: die Startseite wie bisher, mit größeren Titeln und ohne Live-Vorschau.¦Великий попередній перегляд: угорі велике зображення вибраного фільму або каналу, також у прямому ефірі з беззвучним переглядом каналу і стоп-кадрами на картках. Класичний: головна сторінка, як раніше, з більшими назвами і без живого перегляду.
+Große Vorschau: oben das große Bild des markierten Titels oder Senders, auch bei Live TV mit stummer Sender-Vorschau. Klassisch: die Startseite wie bisher, mit größeren Titeln und ohne Live-Vorschau.¦Великий попередній перегляд: угорі велике зображення вибраного фільму або каналу, також у прямому ефірі з беззвучним переглядом каналу. Класичний: головна сторінка, як раніше, з більшими назвами і без живого перегляду.
 Welche Sprachen schaust du?¦Якими мовами ти дивишся?
 Die App hat {#0} Kategorien in {#1} Sprachen gefunden. Nur die gewählten Sprachen werden geladen. Das geht schneller und braucht weniger Speicher.¦Застосунок знайшов {#0} категорій {#1} мовами. Завантажуються лише обрані мови. Це швидше і потребує менше пам’яті.
 Alle auswählen¦Вибрати всі

@@ -464,12 +464,12 @@ Format used by `behaviour-check.sh`: one line `- Marker: \`text\` in \`path\`` p
 - Test steps: see `docs/tasks/T-104-home-preview-stage-2-live.md`.
 - Status: not device tested.
 
-### B-043 Home Live TV cards show the last picture seen of the channel (T-105)
+### B-043 Home: Live TV cards show the channel logo; the big preview shows the last picture seen (T-105, T-902)
 
-- Expected: after a live channel played for 15 s (and every 2 minutes, and 3 s after the home preview shows a picture), a small still picture is stored in the cache; the channel's card in the home "Live TV" row and the big preview show it. Without one the logo is shown, as before. Black pictures are not kept.
+- Expected: after a live channel played for 15 s (and every 2 minutes, and 3 s after the home preview shows a picture), a small still picture is stored in the cache; the big preview shows it, without one the logo. Own build (T-902): the channel cards on Home always show the logo, never the picture. Black pictures are not kept.
 - Marker: `if (sv != null && player.isPlaying) runCatching { LiveStills.captureSurface(ctx, sv, cur.itemId) }` in `app/src/main/java/com/ipvio/stream/PlayerScreen.kt`
-- Marker: `val still = remember(item.id, LiveStills.version, General.homeClassic) { if (General.homeClassic) null else LiveStills.model(ctx, item) }` in `app/src/main/java/com/ipvio/stream/HomeParts.kt`
-- Test steps: see `docs/tasks/T-105-live-stills.md`.
+- Marker: `// T-902 (own build): always the logo` in `app/src/main/java/com/ipvio/stream/HomeParts.kt`
+- Test steps: see `docs/tasks/T-105-live-stills.md` (big preview) and `docs/tasks/T-902-home-channel-logos.md` (cards).
 - Status: not device tested.
 
 ### B-044 Settings > View: home screen "Big preview" or "Classic" (T-106)
