@@ -74,7 +74,7 @@ internal fun LiveGrid(liveAll: List<Item>, groupsAll: Map<String, List<Item>>, f
             for ((g, l) in groupsAll) { val f = l.filter { it.src in srcK }; if (f.isNotEmpty()) m[g] = f }
         }
     }
-    val genres = remember(live) { LiveGenre.split(live) }
+    val genres = remember(live, ChannelData.version) { LiveGenre.split(live) }
     val favs = remember(favsAll, srcK) { if (srcK.isEmpty()) favsAll else favsAll.filter { it.src in srcK } }
     CatFavs.init(ctx)
     ChannelLists.init(ctx)
@@ -88,7 +88,7 @@ internal fun LiveGrid(liveAll: List<Item>, groupsAll: Map<String, List<Item>>, f
 
     // Back from the player: the last category opens again and the last channel gets the focus
     val restoreId = remember { LastFocus.pending }
-    var cat by remember { mutableStateOf(if (restoreId != null) LiveMemory.sel(ctx)?.takeIf { it != "HOME" && it != "SEARCH" } else null) }
+    var cat by remember { mutableStateOf(if (restoreId != null) LiveGridLogic.restored(LiveMemory.sel(ctx)) else null) }
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var showMulti by remember { mutableStateOf(false) }
@@ -103,7 +103,7 @@ internal fun LiveGrid(liveAll: List<Item>, groupsAll: Map<String, List<Item>>, f
         k == FAV_CAT -> Lang.tr("Favoriten")
         k == LiveGridLogic.ALL -> Lang.tr("Alle Sender")
         LiveGenre.isGenreKey(k) -> LiveGenre.byKey(k)?.label?.let { Lang.tr(it) } ?: k
-        else -> ChannelLists.byKey(k)?.name ?: k
+        else -> ChannelLists.byKey(k)?.name ?: liveGroupName(k)
     }
     fun channelsOf(k: String): List<Item> {
         val ml = ChannelLists.byKey(k)
@@ -112,7 +112,7 @@ internal fun LiveGrid(liveAll: List<Item>, groupsAll: Map<String, List<Item>>, f
             k == LiveGridLogic.ALL -> live
             LiveGenre.isGenreKey(k) -> genres[k].orEmpty()
             ml != null -> ChannelListLogic.resolve(ml, byId.value)
-            else -> groups[k].orEmpty()
+            else -> groups[liveGroupName(k)].orEmpty()
         }
     }
 
@@ -122,8 +122,8 @@ internal fun LiveGrid(liveAll: List<Item>, groupsAll: Map<String, List<Item>>, f
             myLists.map { LiveGridLogic.Tile(ChannelListLogic.key(it), it.name, ChannelListLogic.resolve(it, byId.value).size) },
             live.size,
             LiveGenreLogic.visible(genres.keys, HiddenCats.list, LiveSettings.genres).map { LiveGridLogic.Tile(it, it, genres[it]?.size ?: 0) },
-            favCats.map { LiveGridLogic.Tile(it, it, groups[it]?.size ?: 0) },
-            CatOrder.sorted(CatOrder.LIVE, groups.keys.toList()).filter { it !in favCats && it !in HiddenCats.list }.map { LiveGridLogic.Tile(it, it, groups[it]?.size ?: 0) }
+            favCats.map { LiveGridLogic.Tile(liveGroupKey(it), it, groups[it]?.size ?: 0) },
+            CatOrder.sorted(CatOrder.LIVE, groups.keys.toList()).filter { it !in favCats && it !in HiddenCats.list }.map { LiveGridLogic.Tile(liveGroupKey(it), it, groups[it]?.size ?: 0) }
         )
     }
 
@@ -170,7 +170,7 @@ internal fun LiveGrid(liveAll: List<Item>, groupsAll: Map<String, List<Item>>, f
             Spacer(Modifier.width(dpx(16)))
             PillButton("TV-Guide", icon = AIcon.Grid) {
                 val src = channels.ifEmpty { live }
-                val ch = History.ids.firstNotNullOfOrNull { id -> src.firstOrNull { it.id == id && !ParentalLogic.isAdult(it.group, it.title) } } ?: src.firstOrNull()
+                val ch = History.ids.firstNotNullOfOrNull { id -> src.firstOrNull { it.id == id && !ParentalLogic.isAdult(it) } } ?: src.firstOrNull()
                 if (ch != null) { ZapContext.list = src; ZapContext.key = k ?: LiveGridLogic.ALL; AppNav.openGuide = true; onOpen(ch) }
             }
             PillButton("Suche", icon = AIcon.Edit) { searching = true }
@@ -204,7 +204,7 @@ internal fun LiveGrid(liveAll: List<Item>, groupsAll: Map<String, List<Item>>, f
                         firstKey = ContentFocus.req, onFocusChange = {}, onRight = { false }
                     )
                 }
-                ChannelGrid(hits, rememberLazyGrid(), null, null, variantsOf = emptyMap(), modifier = Modifier.weight(1f)) { ch -> play(ch, hits, "SEARCH") }
+                ChannelGrid(hits, rememberLazyGrid(), null, null, variantsOf = emptyMap(), modifier = Modifier.weight(1f)) { ch -> play(ch, hits, LIVE_SEARCH) }
                 LaunchedEffect(Unit) { repeat(10) { kotlinx.coroutines.delay(60); if (runCatching { ContentFocus.req.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } }
             }
             k == null -> {
@@ -217,7 +217,7 @@ internal fun LiveGrid(liveAll: List<Item>, groupsAll: Map<String, List<Item>>, f
                         TopChannelsRow(topCh, restoreId, restoreReq) { ch ->
                             // Back from the player: the tiles again (not a category), focus on this card
                             ZapContext.list = topCh; ZapContext.key = null
-                            LiveMemory.setSel(ctx, "HOME")
+                            LiveMemory.setSel(ctx, LIVE_HOME)
                             onOpen(ch)
                         }
                     }

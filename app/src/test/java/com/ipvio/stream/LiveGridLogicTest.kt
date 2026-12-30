@@ -10,12 +10,12 @@ class LiveGridLogicTest {
 
     @Test fun tilesFollowTheListOrderAndLeaveOutEmptyOnes() {
         val r = LiveGridLogic.tiles(3, listOf(t("L:1", 2)), 100, listOf(t("g_sport", 5), t("g_kids", 0)), listOf(t("Кино", 9)), listOf(t("Общие", 20), t("Кино", 9), t("Leer", 0)))
-        assertEquals(listOf(FAV_CAT, "L:1", "ALL", "g_sport", "Кино", "Общие"), r.map { it.key })
+        assertEquals(listOf(FAV_CAT, "L:1", LIVE_ALL, "g_sport", "Кино", "Общие"), r.map { it.key })
     }
 
     @Test fun noFavoritesTileWithoutFavorites() {
         val r = LiveGridLogic.tiles(0, emptyList(), 5, emptyList(), emptyList(), listOf(t("A", 5)))
-        assertEquals(listOf("ALL", "A"), r.map { it.key })
+        assertEquals(listOf(LIVE_ALL, "A"), r.map { it.key })
     }
 
     @Test fun previewTakesUpToFourDifferentLogos() {
@@ -41,5 +41,18 @@ class LiveGridLogicTest {
         assertEquals("KA", LiveGridLogic.initials("Kabel Eins DE"))
         assertEquals("ПЕ", LiveGridLogic.initials("Первый канал"))
         assertEquals("TV", LiveGridLogic.initials(" - "))
+    }
+
+    @Test
+    fun keysAreThoseOfTheListView() {
+        assertEquals(LIVE_ALL, LiveGridLogic.ALL)
+        // Stored by a version before the merge of release 1.7
+        assertEquals(LiveGridLogic.ALL, LiveGridLogic.restored(liveSelFromOld("ALL")))
+        assertEquals(null, LiveGridLogic.restored(liveSelFromOld("HOME")))
+        assertEquals(null, LiveGridLogic.restored(liveSelFromOld("SEARCH")))
+        assertEquals("Общие", LiveGridLogic.restored("Общие"))
+        // A provider category named like an internal row keeps its own tile
+        assertEquals("ALL", liveGroupName(liveGroupKey("ALL")))
+        assertEquals(liveGroupKey("ALL"), LiveGridLogic.restored(liveGroupKey("ALL")))
     }
 }

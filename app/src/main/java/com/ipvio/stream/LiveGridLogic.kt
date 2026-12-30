@@ -7,11 +7,17 @@ package com.ipvio.stream
  * channel cards. These rules decide which category tiles appear, in which order, and what a card shows.
  */
 object LiveGridLogic {
-    /** A category tile: [key] as in the list view (FAV_CAT, "ALL", own list key, genre key or provider category). */
+    /** A category tile: [key] as in the list view (FAV_CAT, LIVE_ALL, own list key, genre key or [liveGroupKey] of a provider category). */
     class Tile(val key: String, val label: String, val count: Int)
 
     /** Key of "All channels" (same as in the list view). */
-    const val ALL = "ALL"
+    const val ALL = LIVE_ALL
+
+    /** Pages of the list view the tile view does not have: coming back from the player they open the category tiles. */
+    private val LIST_ONLY = setOf(LIVE_HOME, LIVE_SEARCH, LIVE_REC, NEW_CAT, EVENTS_CAT)
+
+    /** The category to open again after the player, from the one stored last ([sel], see LiveMemory); null = the category tiles. */
+    fun restored(sel: String?): String? = sel?.takeIf { it !in LIST_ONLY }
 
     /**
      * Order of the category tiles, like the list view: favorites (only if there are any), own lists, all channels,

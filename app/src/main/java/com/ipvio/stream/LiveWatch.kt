@@ -9,7 +9,7 @@ import androidx.compose.runtime.setValue
  * Most watched live channels (T-070): watch time per channel, per profile (rules in [LiveWatchLogic]).
  * The player calls [tick] every few seconds while a live channel plays; storage is written only when a viewing ends
  * (channel change, player closed, app in the background) and only if it lasted at least 30 seconds.
- * Private categories are never recorded (like the history).
+ * Private categories and viewings in incognito mode are never recorded (like the history).
  */
 object LiveWatch {
     private var map: Map<String, LiveWatchLogic.Entry> = emptyMap()
@@ -38,7 +38,7 @@ object LiveWatch {
 
     /** [sec] seconds of channel [id] were played. Main thread. */
     fun tick(c: Context, id: String, sec: Long) {
-        if (PrivateCats.isPrivateId(id)) return
+        if (PrivateCats.isPrivateId(id) || !Incognito.records(id)) return   // T-720: nothing in incognito mode
         session.tick(id, sec)?.let { store(c, it.first, it.second) }
     }
 

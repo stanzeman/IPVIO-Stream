@@ -55,4 +55,14 @@ class EpgNameLogicTest {
         assertNull(EpgNameLogic.pick(listOf("1", "2")) { 0 })
         assertNull(EpgNameLogic.pick(emptyList()) { 5 })
     }
+
+    @Test
+    fun publicGuideFillsOnlyChannelsWithoutAMatch() {
+        val names = mapOf("kanal eins" to setOf("own.1", "pub.1"), "kanal zwei" to setOf("pub.2", "pub.empty"), "kanal drei" to setOf("own.3"))
+        val shows = mapOf("own.1" to 90, "pub.1" to 40, "pub.2" to 12, "own.3" to 5)
+        val public = setOf("pub.1", "pub.2", "pub.empty")
+        val out = EpgNameLogic.gapMatches(listOf("Kanal Eins HD", "Kanal Zwei", "Kanal Drei", "Kanal Vier"), setOf("Kanal Eins HD"), names, public) { shows[it] ?: 0 }
+        assertEquals(mapOf("Kanal Zwei" to "pub.2"), out)
+        assertEquals("pub.1", EpgNameLogic.gapMatches(listOf("Kanal Eins HD"), emptySet(), names, public) { shows[it] ?: 0 }["Kanal Eins HD"])
+    }
 }

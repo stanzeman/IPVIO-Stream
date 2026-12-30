@@ -35,4 +35,17 @@ object EpgNameLogic {
      */
     fun pick(ids: Collection<String>, shows: (String) -> Int): String? =
         ids.filter { shows(it) > 0 }.sortedWith(compareByDescending<String> { shows(it) }.thenBy { it }).firstOrNull()
+
+    /**
+     * T-704 on the own guide store: channel names still without shows ([titles]) to a guide id of a public guide. [taken] = names
+     * that have a match already, [names] = name key to guide ids, [public] = ids whose shows come from a public guide.
+     */
+    fun gapMatches(titles: List<String>, taken: Set<String>, names: Map<String, Set<String>>, public: Set<String>, shows: (String) -> Int): Map<String, String> {
+        val out = HashMap<String, String>()
+        for (t in titles) {
+            if (t in taken || t in out) continue
+            pick(names[key(t)].orEmpty().filter { it in public }, shows)?.let { out[t] = it }
+        }
+        return out
+    }
 }
